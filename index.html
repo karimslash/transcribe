@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>تفريغ فيديو أو صوت إلى نص</title>
+<meta name="description" content="حوّل أي فيديو أو ملف صوتي إلى نص مكتوب بوقت لكل جملة، مع تحميل txt و srt. كل حاجة بتحصل في متصفحك.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📝</text></svg>">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>تفريغ فيديو أو صوت إلى نص</h1>
+    <p class="sub">اختار ملف أو حط لينك مباشر، والنص يطلعلك جاهز مع الوقت، وتنزّله txt أو srt. مفيش تسجيل، مفيش سيرفر: الملف بيتفتح ويتقصّ في متصفحك، والصوت هو اللي بيتبعت لـGroq.</p>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="card" id="keyCard">
+    <div class="card-head">
+      <h2>المفتاح</h2>
+      <span class="pill" id="keyState">مفيش مفتاح</span>
+    </div>
+    <p class="hint">حط مفتاح Gemini (بيبدأ بـ AIza) أو مفتاح Groq (بيبدأ بـ gsk_) — الصفحة بتعرف النوع لوحدها. المفتاح بيتحفظ في متصفحك أنت بس (localStorage) وبيتبعت للشركة صاحبة المفتاح مباشرة. مفيش سيرفر في الموقع ده، ومحدش بيشوف المفتاح غيرك. لو مسحت بيانات المتصفح هتحتاج تلصقه تاني.</p>
+    <div class="keyrow">
+      <input type="password" id="keyInput" placeholder="AIza... أو gsk_..." autocomplete="off" spellcheck="false" inputmode="text">
+      <button class="btn primary" id="keySave">حفظ</button>
+      <button class="btn ghost" id="keyTest">اختبره</button>
+      <button class="btn ghost danger" id="keyClear">امسح</button>
+    </div>
+    <p class="hint small">مفتاح Gemini من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> — مجاني. مفتاح Groq من <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>.</p>
+    <p class="msg" id="keyMsg" hidden></p>
+  </section>
+
+  <section class="card" id="inputCard">
+    <div class="card-head"><h2>الملف</h2></div>
+
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="اختار ملف فيديو أو صوت">
+      <div class="drop-icon" aria-hidden="true">🎬</div>
+      <p class="drop-title">اسحب الملف هنا أو اضغط تختار</p>
+      <p class="drop-sub">فيديو أو صوت: mp4, mov, mkv, webm, mp3, m4a, wav, ogg, opus, flac</p>
+      <input type="file" id="fileInput" accept="video/*,audio/*,.mkv,.m4a,.opus,.flac,.ogg,.wav,.mp3,.mp4,.mov,.webm" hidden>
+    </div>
+
+    <div class="or">أو</div>
+
+    <div class="urlrow">
+      <input type="url" id="urlInput" placeholder="لينك مباشر لملف صوت أو فيديو (بينتهي بـ mp3 أو mp4...)" autocomplete="off" spellcheck="false" dir="ltr">
+      <button class="btn primary" id="urlGo">هات الملف</button>
+    </div>
+    <p class="hint small">اللينك لازم يكون ملف مباشر. لينكات يوتيوب/فيسبوك/تيك توك مش هتشتغل من المتصفح لأنها بتمنع التحميل — نزّل الملف عندك وارفعه هنا.</p>
+
+    <div class="opts">
+      <label>الموديل
+        <select id="modelSel"></select>
+      </label>
+      <label>اللغة
+        <select id="langSel">
+          <option value="">تلقائي</option>
+          <option value="ar">عربي</option>
+          <option value="en">إنجليزي</option>
+        </select>
+      </label>
+    </div>
+    <p class="msg" id="inputMsg" hidden></p>
+  </section>
+
+  <section class="card" id="progressCard" hidden>
+    <div class="card-head">
+      <h2 id="progTitle">شغال…</h2>
+      <button class="btn ghost danger small" id="cancelBtn">إلغاء</button>
+    </div>
+    <div class="bar"><div class="bar-fill" id="barFill"></div></div>
+    <p class="stage" id="stageLine">…</p>
+    <p class="hint small" id="progHint"></p>
+    <div class="log" id="logList"></div>
+  </section>
+
+  <section class="card" id="resultCard" hidden>
+    <div class="card-head">
+      <h2>النص</h2>
+      <span class="pill ok" id="resultMeta"></span>
+    </div>
+    <div class="toolbar">
+      <button class="btn primary" id="copyBtn">انسخ النص</button>
+      <button class="btn ghost" id="txtBtn">تحميل txt</button>
+      <button class="btn ghost" id="srtBtn">تحميل srt</button>
+      <button class="btn ghost" id="newBtn">ملف جديد</button>
+    </div>
+    <div class="segments" id="segments"></div>
+  </section>
+
+  <section class="card subtle" id="limitsCard">
+    <h2>الحدود، بصراحة</h2>
+    <ul>
+      <li><b>Gemini المجاني:</b> موديل التفريغ <code dir="ltr">gemini-transcribe-1</code> بيمشي لحد 8 ساعات صوت في الطلب الواحد، والحساب المجاني بيدي حوالي <b>300 طلب في اليوم</b> و30 في الدقيقة. درس نص ساعة بياخد طلب واحد أو اتنين، فاليومي كفاية لساعات كتير.</li>
+      <li><b>Groq المجاني</b> (لو استخدمت مفتاح Groq): 25 ميجا للملف، و1800 ثانية صوت في الساعة.</li>
+      <li><b>حجم الملف:</b> الفيديو بيتفك في المتصفح، فالمتصفح هو الحد. على الكمبيوتر آمن لحد <b id="limDesktop"></b>، وعلى الموبايل لحد <b id="limMobile"></b>. أكبر من كده الصفحة هتقولك قبل ما تبدأ، مش هتعلّق.</li>
+      <li><b>الصوت بس أسرع:</b> ملف صوتي صغير بيتبعت زي ما هو من غير أي معالجة. الفيديو بينزّل مشغّل صغير (32 ميجا) أول مرة بس، وبعدها المتصفح بيحتفظ بيه.</li>
+      <li><b>التوقيتات:</b> Gemini بيرجّع توقيت كل كلمة (مضبوط على الصوت)، والصفحة بتجمّعهم جمل، فالـ srt بيطلع بتوقيت حقيقي مش تخمين.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>مفيش حسابات ومفيش تتبّع. الكود مفتوح على <a href="https://github.com/karimslash/transcribe" target="_blank" rel="noopener">GitHub</a>.</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
