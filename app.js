@@ -407,8 +407,9 @@ async function prepareChunks(file, isAudio) {
     let blob = wav, mime = 'audio/wav';
     if (useFfmpeg) {
       try {
-        const enc = await encodeMp3(wav);
+        const enc = await encodeCompressed(wav);
         blob = enc.blob; mime = enc.mime;
+        if (i === 0) logLine('صيغة الإرسال: ' + enc.kind + ' — ' + fmtSize(blob.size));
       } catch (e) { logLine('ضغط الصوت مش متاح — هبعت WAV.'); }
     }
     out.push({ blob, mime, startSec: r.start / SAMPLE_RATE, endSec: r.end / SAMPLE_RATE });
@@ -512,18 +513,32 @@ async function extractWithFfmpeg(file) {
   return pcm;
 }
 
-async function encodeMp3(wavBlob) {
+const COMPRESS_ATTEMPTS = [
+  { ext: 'mp3', mime: 'audio/mpeg', args: ['-b:a', '32k', '-f', 'mp3'] },
+  { ext: 'flac', mime: 'audio/flac', args: ['-c:a', 'flac', '-compression_level', '8', '-f', 'flac'] },
+];
+
+async function encodeCompressed(wavBlob) {
   const ff = ffmpegInstance;
   if (!ff) throw new Error('no ffmpeg');
   const data = new Uint8Array(await wavBlob.arrayBuffer());
   await ff.writeFile('c.wav', data);
   try {
-    await ff.exec(['-i', 'c.wav', '-ac', '1', '-ar', '16000', '-b:a', '32k', '-f', 'mp3', 'c.mp3']);
-    const out = await ff.readFile('c.mp3');
-    return { blob: new Blob([out], { type: 'audio/mpeg' }), mime: 'audio/mpeg' };
+    for (const a of COMPRESS_ATTEMPTS) {
+      const outName = 'c.' + a.ext;
+      try {
+        await ff.exec(['-i', 'c.wav', '-ac', '1', '-ar', '16000', ...a.args, outName]);
+        const out = await ff.readFile(outName);
+        if (out && out.length > 500) return { blob: new Blob([out], { type: a.mime }), mime: a.mime, kind: a.ext };
+      } catch (e) {
+        // المرمّز مش موجود في النسخة دي — بنجرب اللي بعده
+      } finally {
+        try { await ff.deleteFile(outName); } catch (_) {}
+      }
+    }
+    throw new Error('no encoder');
   } finally {
     try { await ff.deleteFile('c.wav'); } catch (_) {}
-    try { await ff.deleteFile('c.mp3'); } catch (_) {}
   }
 }
 
@@ -861,5 +876,5 @@ el.limMobile.textContent = '120 ميجا';
 
 window.__app = {
   state, handleFile, processFile, planChunks, pcmToWav, buildSrt, parseWavPcm,
-  getKey, providerFor, wordsToSegments, parseGoogleDuration, MAX_BYTES, setProgress,
+  getKey, providerFor, wordsToSegments, parseGoogleDuration, MAX_BYTES, setProgress, getFfmpeg,
 };
