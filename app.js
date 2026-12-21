@@ -696,19 +696,28 @@ async function transcribeGemini(chunk, opts, onProgress) {
     generationConfig: { audioTranscriptionConfig: cfg },
   };
   const url = GEMINI_BASE + '/models/' + encodeURIComponent(opts.model) + ':generateContent';
-  onProgress && onProgress(0.5);
-  let res;
-  try {
-    res = await fetch(url, {
+  const call = async (payload) => {
+    const r = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': opts.key },
-      body: JSON.stringify(body),
+      body: JSON.stringify(payload),
     });
-  } catch (e) {
-    throw new AppError('net', 'الاتصال قطع وأنا برفع.');
+    const d = await r.json().catch(() => null);
+    return { r, d };
+  };
+  onProgress && onProgress(0.5);
+  let res, data;
+  try { ({ r: res, d: data } = await call(body)); }
+  catch (e) { throw new AppError('net', 'الاتصال قطع وأنا برفع.'); }
+  if (!res.ok) {
+    const msg = (data && data.error && data.error.message) || '';
+    if (res.status === 400 && /audioTranscriptionConfig|Unknown name|Invalid JSON payload|transcription/i.test(msg)) {
+      logLine('إعدادات التفريغ مش مدعومة في النسخة دي — بعيد الطلب بشكل أبسط.');
+      try { ({ r: res, d: data } = await call({ contents: body.contents })); }
+      catch (e) { throw new AppError('net', 'الاتصال قطع وأنا برفع.'); }
+    }
   }
   onProgress && onProgress(1);
-  const data = await res.json().catch(() => null);
   if (!res.ok) throw geminiError(res.status, data);
   const cand = data && data.candidates && data.candidates[0];
   if (!cand) throw new AppError('api', 'Gemini رجّع رد فاضي.', { detail: JSON.stringify(data).slice(0, 300) });
