@@ -23,7 +23,7 @@ const VENDOR = 'vendor/';
 const PROVIDERS = {
   gemini: {
     label: 'Gemini',
-    match: (k) => /^AIza[0-9A-Za-z_\-]{20,}$/.test(k),
+    match: (k) => !/^gsk_/.test(k) && k.length >= 20,
     keyUrl: 'https://aistudio.google.com/apikey',
     models: [{ id: 'gemini-transcribe-1', label: 'Gemini Transcribe 1 — تفريغ مخصص' }],
     defaultModel: 'gemini-transcribe-1',
@@ -126,7 +126,7 @@ el.keySave.addEventListener('click', () => {
   if (!v) { showMsg(el.keyMsg, 'الصق المفتاح الأول.', 'warn'); return; }
   const prov = providerFor(v);
   if (!prov) {
-    showMsg(el.keyMsg, 'المفتاح ده مش معروف. مفاتيح Gemini بتبدأ بـ AIza، ومفاتيح Groq بتبدأ بـ gsk_.', 'warn');
+    showMsg(el.keyMsg, 'المفتاح ده قصير أوي أو شكله مش مفتاح. اتأكد إنك لصقته كامل.', 'warn');
     return;
   }
   try { localStorage.setItem(KEY_STORE, v); } catch (_) {
