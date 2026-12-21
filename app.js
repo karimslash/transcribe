@@ -381,7 +381,17 @@ async function prepareChunks(file, isAudio) {
     setProgress(4, 'بفك الصوت…', '');
     try { pcm = await decodeWithWebAudio(file); } catch (e) { logLine('WebAudio معرفش يفك الملف — هجرب المشغّل.'); }
   }
-  if (!pcm) pcm = await extractWithFfmpeg(file);
+  if (!pcm) {
+    try {
+      pcm = await extractWithFfmpeg(file);
+    } catch (e) {
+      if (e && e.code === 'ffmpeg') {
+        logLine('مشغّل الصوت مشتغلش — بحاول أفك الصوت من المتصفح مباشرة.');
+        try { pcm = await decodeWithWebAudio(file); }
+        catch (e2) { throw e; }
+      } else throw e;
+    }
+  }
   if (!pcm || !pcm.length) throw new AppError('extract', 'مفيش صوت في الملف ده.');
   state.duration = pcm.length / SAMPLE_RATE;
   logLine('الصوت: ' + fmtClock(state.duration));
@@ -455,9 +465,12 @@ async function getFfmpeg() {
   const ff = new FFmpeg();
   const base = CDN + '/@ffmpeg/core@' + FFMPEG_CORE_VERSION + '/dist/umd';
   try {
+    // العامل (worker) لازم يتحمّل كـ blob من نفس الأصل، لأن المتصفح بيمنع worker من نطاق تاني
+    const workerURL = await toBlobURL(CDN + '/@ffmpeg/ffmpeg@' + FFMPEG_VERSION + '/dist/umd/814.ffmpeg.js', 'text/javascript');
     await ff.load({
       coreURL: await toBlobURL(base + '/ffmpeg-core.js', 'text/javascript'),
       wasmURL: await toBlobURL(base + '/ffmpeg-core.wasm', 'application/wasm'),
+      classWorkerURL: workerURL,
     });
   } catch (e) {
     throw new AppError('ffmpeg', 'مشغّل الصوت مقلبش معايا (' + (e && e.message ? e.message : e) + '). جرّب تحديث الصفحة.');
