@@ -469,9 +469,10 @@ async function getFfmpeg() {
   const ff = new FFmpeg();
   try {
     // الملفات كلها من نفس النطاق (vendor/)، فالـ worker بيشتغل عادي من غير مشاكل النطاقات
+    const abs = (f) => new URL(VENDOR + f, document.baseURI).href;
     await ff.load({
-      coreURL: VENDOR + 'ffmpeg-core.js',
-      wasmURL: VENDOR + 'ffmpeg-core.wasm',
+      coreURL: abs('ffmpeg-core.js'),
+      wasmURL: abs('ffmpeg-core.wasm'),
     });
   } catch (e) {
     throw new AppError('ffmpeg', 'مشغّل الصوت مقلبش معايا (' + (e && e.message ? e.message : e) + '). جرّب تحديث الصفحة.');
