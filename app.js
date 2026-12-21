@@ -18,10 +18,7 @@ const COMPRESSED_CHUNK_SECONDS = 300;        // 5 دقايق mp3 ≈ 1.2 ميج�
 const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(navigator.userAgent);
 const MAX_BYTES = (IS_MOBILE ? 120 : 300) * 1024 * 1024;
 
-const FFMPEG_VERSION = '0.12.10';
-const FFMPEG_CORE_VERSION = '0.12.6';
-const FFMPEG_UTIL_VERSION = '0.12.1';
-const CDN = 'https://cdn.jsdelivr.net/npm';
+const VENDOR = 'vendor/';
 
 const PROVIDERS = {
   gemini: {
@@ -377,9 +374,11 @@ async function processFile(file) {
 
 async function prepareChunks(file, isAudio) {
   let pcm = null;
-  if (isAudio) {
+  const tryWebAudioFirst = isAudio || file.size <= 40 * 1024 * 1024;
+  if (tryWebAudioFirst) {
     setProgress(4, 'بفك الصوت…', '');
-    try { pcm = await decodeWithWebAudio(file); } catch (e) { logLine('WebAudio معرفش يفك الملف — هجرب المشغّل.'); }
+    try { pcm = await decodeWithWebAudio(file); }
+    catch (e) { logLine('فك الصوت في المتصفح مقلبش — هجرب مشغّل الصوت.'); }
   }
   if (!pcm) {
     try {
@@ -395,6 +394,11 @@ async function prepareChunks(file, isAudio) {
   if (!pcm || !pcm.length) throw new AppError('extract', 'مفيش صوت في الملف ده.');
   state.duration = pcm.length / SAMPLE_RATE;
   logLine('الصوت: ' + fmtClock(state.duration));
+
+  // الملف الطويل محتاج ضغط، فبنجيب المشغّل لو لسه مش محمّل (أول مرة بس)
+  if (!ffmpegInstance && state.duration > 600) {
+    try { await getFfmpeg(); } catch (e) { logLine('مش قادر أحمّل مشغّل الضغط — هبعت WAV.'); }
+  }
 
   const ranges = planChunks(pcm, WAV_CHUNK_SECONDS);
   logLine('هيتقسم ' + ranges.length + ' جزء.');
@@ -455,23 +459,19 @@ async function getFfmpeg() {
   setProgress(3, 'بنزّل مشغّل الصوت (32 ميجا، أول مرة بس)…', 'المتصفح بيحتفظ بيه بعد كده.');
   if (!window.FFmpegWASM) {
     try {
-      await loadScript(CDN + '/@ffmpeg/ffmpeg@' + FFMPEG_VERSION + '/dist/umd/ffmpeg.js');
-      await loadScript(CDN + '/@ffmpeg/util@' + FFMPEG_UTIL_VERSION + '/dist/umd/index.js');
+      await loadScript(VENDOR + 'ffmpeg.js');
+      await loadScript(VENDOR + 'util.js');
     } catch (e) {
-      throw new AppError('ffmpeg', 'مش قادر أنزّل مشغّل الصوت. اتأكد من الاتصال وجرّب تاني — أو ارفع ملف صوتي بدل الفيديو.');
+      throw new AppError('ffmpeg', 'مش قادر أحمّل مشغّل الصوت من الصفحة. جرّب تحديث الصفحة.');
     }
   }
   const { FFmpeg } = window.FFmpegWASM;
-  const { toBlobURL } = window.FFmpegUtil;
   const ff = new FFmpeg();
-  const base = CDN + '/@ffmpeg/core@' + FFMPEG_CORE_VERSION + '/dist/umd';
   try {
-    // العامل (worker) لازم يتحمّل كـ blob من نفس الأصل، لأن المتصفح بيمنع worker من نطاق تاني
-    const workerURL = await toBlobURL(CDN + '/@ffmpeg/ffmpeg@' + FFMPEG_VERSION + '/dist/umd/814.ffmpeg.js', 'text/javascript');
+    // الملفات كلها من نفس النطاق (vendor/)، فالـ worker بيشتغل عادي من غير مشاكل النطاقات
     await ff.load({
-      coreURL: await toBlobURL(base + '/ffmpeg-core.js', 'text/javascript'),
-      wasmURL: await toBlobURL(base + '/ffmpeg-core.wasm', 'application/wasm'),
-      classWorkerURL: workerURL,
+      coreURL: VENDOR + 'ffmpeg-core.js',
+      wasmURL: VENDOR + 'ffmpeg-core.wasm',
     });
   } catch (e) {
     throw new AppError('ffmpeg', 'مشغّل الصوت مقلبش معايا (' + (e && e.message ? e.message : e) + '). جرّب تحديث الصفحة.');
